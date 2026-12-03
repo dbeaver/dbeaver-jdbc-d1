@@ -1,6 +1,7 @@
 # Cloudflare D1 JDBC driver
 
 [![CI](https://github.com/dbeaver/dbeaver-jdbc-d1/actions/workflows/push-pr-devel.yml/badge.svg)](https://github.com/dbeaver/dbeaver-jdbc-d1/actions/workflows/push-pr-devel.yml)
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/3760c2022fb145bca0752e5df714fc65)](https://app.codacy.com/gh/dbeaver/dbeaver-jdbc-d1/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 [![javadoc](https://javadoc.io/badge2/com.dbeaver.jdbc/com.dbeaver.jdbc.driver.d1/javadoc.svg)](https://javadoc.io/doc/com.dbeaver.jdbc/com.dbeaver.jdbc.driver.d1)
 [![Apache 2.0](https://img.shields.io/github/license/dbeaver/dbeaver-jdbc-d1.svg)](http://www.apache.org/licenses/LICENSE-2.0)
 
