@@ -24,12 +24,14 @@ import org.jkiss.code.Nullable;
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
 import java.sql.*;
+import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 final class D1Statement extends AbstractJdbcStatement<D1Connection> implements D1StatementInfo {
@@ -484,17 +486,17 @@ final class D1Statement extends AbstractJdbcStatement<D1Connection> implements D
 
     @Override
     public void setDate(int index, @Nullable Date value, @Nullable Calendar calendar) throws SQLException {
-        setParameter(index, toJson(value));
+        setParameter(index, formatDate(value, calendar));
     }
 
     @Override
     public void setTime(int index, @Nullable Time value, @Nullable Calendar calendar) throws SQLException {
-        setParameter(index, toJson(value));
+        setParameter(index, formatTime(value, calendar));
     }
 
     @Override
     public void setTimestamp(int index, @Nullable Timestamp value, @Nullable Calendar calendar) throws SQLException {
-        setParameter(index, toJson(value));
+        setParameter(index, formatTimestamp(value, calendar));
     }
 
     @Override
@@ -524,6 +526,51 @@ final class D1Statement extends AbstractJdbcStatement<D1Connection> implements D
             throw new SQLException("Missing bound parameter at index " + (missing + 1), "07001");
         }
         return List.copyOf(parameters);
+    }
+
+    @NotNull
+    private static JsonElement formatDate(@Nullable Date value, @Nullable Calendar calendar) {
+        if (value == null) {
+            return JsonNull.INSTANCE;
+        }
+        if (calendar == null) {
+            return new JsonPrimitive(value.toString());
+        }
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+        format.setTimeZone(calendar.getTimeZone());
+        return new JsonPrimitive(format.format(value));
+    }
+
+    @NotNull
+    private static JsonElement formatTime(@Nullable Time value, @Nullable Calendar calendar) {
+        if (value == null) {
+            return JsonNull.INSTANCE;
+        }
+        if (calendar == null) {
+            return new JsonPrimitive(value.toString());
+        }
+        SimpleDateFormat format = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
+        format.setTimeZone(calendar.getTimeZone());
+        return new JsonPrimitive(format.format(value));
+    }
+
+    @NotNull
+    private static JsonElement formatTimestamp(@Nullable Timestamp value, @Nullable Calendar calendar) {
+        if (value == null) {
+            return JsonNull.INSTANCE;
+        }
+        if (calendar == null) {
+            return new JsonPrimitive(value.toString());
+        }
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+        format.setTimeZone(calendar.getTimeZone());
+        String base = format.format(value);
+        int nanos = value.getNanos();
+        if (nanos == 0) {
+            return new JsonPrimitive(base + ".0");
+        }
+        String fraction = String.format(Locale.ROOT, "%09d", nanos).replaceFirst("0+$", "");
+        return new JsonPrimitive(base + "." + fraction);
     }
 
     @NotNull
