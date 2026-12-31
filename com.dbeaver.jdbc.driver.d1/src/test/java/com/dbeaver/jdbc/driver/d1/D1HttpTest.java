@@ -216,6 +216,161 @@ class D1HttpTest {
     }
 
     @Test
+    void temporalParametersFormatAndRoundTripWithCalendar() throws Exception {
+        responder = body -> raw(
+            new String[] {"ts", "d", "t", "null_ts", "null_d", "null_t"},
+            "[" + body.getAsJsonArray("params").get(0) + "," +
+                body.getAsJsonArray("params").get(1) + "," +
+                body.getAsJsonArray("params").get(2) + "," +
+                body.getAsJsonArray("params").get(3) + "," +
+                body.getAsJsonArray("params").get(4) + "," +
+                body.getAsJsonArray("params").get(5) + "]"
+        );
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(
+                 "SELECT ? AS ts, ? AS d, ? AS t, ? AS null_ts, ? AS null_d, ? AS null_t")) {
+            Timestamp timestamp = Timestamp.from(Instant.parse("2026-01-01T22:04:05.123456789Z"));
+            Date datePlusFive = new Date(Instant.parse("2026-01-01T19:00:00Z").toEpochMilli());
+            Time timePlusFive = new Time(Instant.parse("1970-01-01T22:04:05Z").toEpochMilli());
+            Calendar plusFive = Calendar.getInstance(TimeZone.getTimeZone("GMT+05:00"));
+
+            statement.setTimestamp(1, timestamp, plusFive);
+            statement.setDate(2, datePlusFive, plusFive);
+            statement.setTime(3, timePlusFive, plusFive);
+            statement.setTimestamp(4, null, plusFive);
+            statement.setDate(5, null, plusFive);
+            statement.setTime(6, null, plusFive);
+
+            try (ResultSet result = statement.executeQuery()) {
+                JsonArray params = request.get().getAsJsonArray("params");
+                assertEquals("2026-01-02 03:04:05.123456789", params.get(0).getAsString());
+                assertEquals("2026-01-02", params.get(1).getAsString());
+                assertEquals("03:04:05", params.get(2).getAsString());
+                assertEquals(JsonNull.INSTANCE, params.get(3));
+                assertEquals(JsonNull.INSTANCE, params.get(4));
+                assertEquals(JsonNull.INSTANCE, params.get(5));
+
+                assertTrue(result.next());
+                assertEquals(timestamp, result.getTimestamp("ts", plusFive));
+                assertEquals(datePlusFive, result.getDate("d", plusFive));
+                assertEquals(
+                    new Time(Instant.parse("1969-12-31T22:04:05Z").toEpochMilli()),
+                    result.getTime("t", plusFive)
+                );
+                assertNull(result.getTimestamp("null_ts", plusFive));
+                assertTrue(result.wasNull());
+                assertNull(result.getDate("null_d", plusFive));
+                assertTrue(result.wasNull());
+                assertNull(result.getTime("null_t", plusFive));
+                assertTrue(result.wasNull());
+            }
+
+            Calendar minusSeven = Calendar.getInstance(TimeZone.getTimeZone("GMT-07:00"));
+            Date dateMinusSeven = new Date(Instant.parse("2026-01-02T07:00:00Z").toEpochMilli());
+            Time timeMinusSeven = new Time(Instant.parse("1970-01-01T22:04:05Z").toEpochMilli());
+            statement.setTimestamp(1, timestamp, minusSeven);
+            statement.setDate(2, dateMinusSeven, minusSeven);
+            statement.setTime(3, timeMinusSeven, minusSeven);
+            try (ResultSet result = statement.executeQuery()) {
+                JsonArray params = request.get().getAsJsonArray("params");
+                assertEquals("2026-01-01 15:04:05.123456789", params.get(0).getAsString());
+                assertEquals("2026-01-02", params.get(1).getAsString());
+                assertEquals("15:04:05", params.get(2).getAsString());
+
+                assertTrue(result.next());
+                assertEquals(timestamp, result.getTimestamp("ts", minusSeven));
+                assertEquals(dateMinusSeven, result.getDate("d", minusSeven));
+                assertEquals(timeMinusSeven, result.getTime("t", minusSeven));
+            }
+
+            Date localDate = Date.valueOf("2026-05-06");
+            Time localTime = Time.valueOf("07:08:09");
+            Timestamp localTimestamp = Timestamp.valueOf("2026-05-06 07:08:09");
+            statement.setTimestamp(1, localTimestamp, null);
+            statement.setDate(2, localDate, null);
+            statement.setTime(3, localTime, null);
+            try (ResultSet result = statement.executeQuery()) {
+                JsonArray params = request.get().getAsJsonArray("params");
+                assertEquals(localTimestamp.toString(), params.get(0).getAsString());
+                assertEquals(localDate.toString(), params.get(1).getAsString());
+                assertEquals(localTime.toString(), params.get(2).getAsString());
+
+                assertTrue(result.next());
+                assertEquals(localTimestamp, result.getTimestamp("ts", null));
+                assertEquals(localDate, result.getDate("d", null));
+                assertEquals(localTime, result.getTime("t", null));
+            }
+        }
+    }
+
+    @Test
+    void preGregorianDatesAndTimestampsRoundTripWithoutShift() throws Exception {
+        responder = body -> raw(
+            new String[] {"d1500", "d0001", "ts1500", "ts0001"},
+            "[" + body.getAsJsonArray("params").get(0) + "," +
+                body.getAsJsonArray("params").get(1) + "," +
+                body.getAsJsonArray("params").get(2) + "," +
+                body.getAsJsonArray("params").get(3) + "]"
+        );
+        try (Connection connection = connect();
+             PreparedStatement statement = connection.prepareStatement(
+                 "SELECT ? AS d1500, ? AS d0001, ? AS ts1500, ? AS ts0001")) {
+            Date date1500 = Date.valueOf("1500-01-01");
+            Date date0001 = Date.valueOf("0001-01-01");
+            Timestamp ts1500 = Timestamp.valueOf("1500-01-01 12:34:56.123456789");
+            Timestamp ts0001 = Timestamp.valueOf("0001-01-01 00:00:00");
+
+            statement.setDate(1, date1500);
+            statement.setDate(2, date0001);
+            statement.setTimestamp(3, ts1500);
+            statement.setTimestamp(4, ts0001);
+
+            try (ResultSet result = statement.executeQuery()) {
+                JsonArray params = request.get().getAsJsonArray("params");
+                assertEquals("1500-01-01", params.get(0).getAsString());
+                assertEquals("0001-01-01", params.get(1).getAsString());
+                assertEquals("1500-01-01 12:34:56.123456789", params.get(2).getAsString());
+                assertEquals("0001-01-01 00:00:00.0", params.get(3).getAsString());
+
+                assertTrue(result.next());
+                assertEquals(date1500, result.getDate("d1500"));
+                assertEquals(date0001, result.getDate("d0001"));
+                assertEquals(ts1500, result.getTimestamp("ts1500"));
+                assertEquals(ts0001, result.getTimestamp("ts0001"));
+            }
+
+            Calendar plusFive = Calendar.getInstance(TimeZone.getTimeZone("GMT+05:00"));
+            Calendar helper = Calendar.getInstance(TimeZone.getTimeZone("GMT+05:00"), java.util.Locale.ROOT);
+            helper.clear();
+            helper.set(1500, Calendar.JANUARY, 1);
+            Date date1500PlusFive = new Date(helper.getTimeInMillis());
+            helper.clear();
+            helper.set(1500, Calendar.JANUARY, 1, 12, 34, 56);
+            Timestamp ts1500PlusFive = new Timestamp(helper.getTimeInMillis());
+            ts1500PlusFive.setNanos(123456789);
+
+            statement.setDate(1, date1500PlusFive, plusFive);
+            statement.setDate(2, date0001, Calendar.getInstance());
+            statement.setTimestamp(3, ts1500PlusFive, plusFive);
+            statement.setTimestamp(4, ts0001, Calendar.getInstance());
+
+            try (ResultSet result = statement.executeQuery()) {
+                JsonArray params = request.get().getAsJsonArray("params");
+                assertEquals("1500-01-01", params.get(0).getAsString());
+                assertEquals("0001-01-01", params.get(1).getAsString());
+                assertEquals("1500-01-01 12:34:56.123456789", params.get(2).getAsString());
+                assertEquals("0001-01-01 00:00:00.0", params.get(3).getAsString());
+
+                assertTrue(result.next());
+                assertEquals(date1500PlusFive, result.getDate("d1500", plusFive));
+                assertEquals(date0001, result.getDate("d0001", Calendar.getInstance()));
+                assertEquals(ts1500PlusFive, result.getTimestamp("ts1500", plusFive));
+                assertEquals(ts0001, result.getTimestamp("ts0001", Calendar.getInstance()));
+            }
+        }
+    }
+
+    @Test
     void parsesTimesConcurrentlyOnIndependentConnections() throws Exception {
         responder = ignored -> raw(new String[] {"fractional", "whole"},
             "[\"01:02:03.004\",\"21:45:56\"]");
